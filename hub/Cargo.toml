@@ -1,0 +1,28 @@
+[package]
+name = "hawk-hub"
+version = "0.5.0"
+edition = "2021"
+description = "Hawk HM220 configurator with a native GPUI interface"
+license = "MIT"
+
+[[bin]]
+name = "hawk-hub"
+path = "src/main.rs"
+
+[features]
+# Ekran görüntülerini pencere açmadan (headless) üretir: `cargo run -p hawk-hub --features shots -- --shots docs/screenshots`
+shots = ["gpui-kit/test-support"]
+
+[dependencies]
+gpui-kit = "0.12.0"
+hm220 = { path = "../hm220", default-features = false }
+mouse3d = { path = "../mouse3d" }
+serde_json = "1"
+sysinfo = "0.39.6"
+image = { version = "0.25", default-features = false, features = ["png"] }
+smallvec = "1"
+ureq = "3.6"
+
+[target.'cfg(windows)'.dependencies]
+png = "0.18.1"
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_Graphics_Gdi"] }

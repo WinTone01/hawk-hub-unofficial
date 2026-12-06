@@ -1,0 +1,6 @@
+[workspace]
+members = ["hm220", "hub", "mouse3d"]
+resolver = "2"
+
+[profile.release]
+strip = true

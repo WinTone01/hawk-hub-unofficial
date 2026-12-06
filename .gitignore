@@ -1,0 +1,13 @@
+# Proprietary code extracted from the official Hawk Hub app (see re/extract-asar.ps1)
+re/app/
+
+# Hawk's 3D models are downloaded at runtime into the user's cache and never committed
+*.glb
+
+# Build output
+target/
+__pycache__/
+
+# Local tool settings and generated graphs
+.claude/
+graphify-out/
