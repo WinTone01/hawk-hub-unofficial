@@ -106,6 +106,9 @@ impl AssetSource for Assets {
         if let Some(name) = path.strip_prefix("icons/").and_then(|p| p.strip_suffix(".svg")) {
             return Ok(ICONS.iter().find(|(n, _)| *n == name).map(|(_, d)| Cow::Owned(icon_svg(d).into_bytes())));
         }
+        if path == "logo.png" {
+            return Ok(Some(Cow::Borrowed(include_bytes!("../../packaging/hawk-hub-256.png"))));
+        }
         if let Some(app) = path.strip_prefix("appicon/") {
             return Ok(crate::apps::app_icon(app).map(|i| Cow::Owned(i.bytes)));
         }

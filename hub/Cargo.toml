@@ -5,9 +5,15 @@ edition = "2021"
 description = "Hawk HM220 configurator with a native GPUI interface"
 license = "MIT"
 
+build = "build.rs"
+
 [[bin]]
 name = "hawk-hub"
 path = "src/main.rs"
+
+# Windows: exe simgesi ve sürüm bilgisi (packaging/hawk-hub.ico).
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
 
 [features]
 # Ekran görüntülerini pencere açmadan (headless) üretir: `cargo run -p hawk-hub --features shots -- --shots docs/screenshots`

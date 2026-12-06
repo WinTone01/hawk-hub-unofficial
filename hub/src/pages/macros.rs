@@ -108,7 +108,7 @@ impl Hub {
     pub fn render_macros(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme(cx);
         column(680.)
-            .children(self.render_device_banner(&t))
+            .children(self.render_device_banner(&t, cx))
             .child(self.macro_library(&t, cx))
             .child(self.macro_editor(&t, cx))
     }

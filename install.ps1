@@ -3,7 +3,7 @@
     Hawk Hub Unofficial: Windows installer.
 
 .DESCRIPTION
-    Builds Hawk Hub from source and installs it for the current user:
+    Builds Hawk Hub from source and installs or updates it for the current user:
       - installs Git, Rust (rustup) and the Visual Studio C++ build tools with winget when they are missing
       - builds hawk-hub.exe and the hawk-hm220.exe command line tool
       - copies them to %LOCALAPPDATA%\Programs\HawkHub
@@ -13,6 +13,10 @@
     irm https://raw.githubusercontent.com/WinTone01/hawk-hub-unofficial/main/install.ps1 | iex
 
 .EXAMPLE
+    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/WinTone01/hawk-hub-unofficial/main/install.ps1))) -Update
+
+.EXAMPLE
+    .\install.ps1 -Update
     .\install.ps1 -NoDesktopShortcut
     .\install.ps1 -Uninstall
 #>
@@ -22,6 +26,8 @@ param(
     [string]$Branch = 'main',
     [switch]$NoDesktopShortcut,
     [switch]$NoPath,
+    [switch]$Update,
+    [switch]$Force,
     [switch]$Uninstall
 )
 
@@ -95,8 +101,13 @@ function Install-HawkHub {
 
     Write-Host ''
     Write-Host '  Hawk Hub Unofficial' -ForegroundColor Magenta -NoNewline
-    Write-Host '  installer' -ForegroundColor DarkGray
+    Write-Host $(if ($Update) { '  updater' } else { '  installer' }) -ForegroundColor DarkGray
     Write-Host ''
+
+    $versionFile = Join-Path $InstallDir 'version.txt'
+    if ($Update -and -not (Test-Path (Join-Path $InstallDir 'hawk-hub.exe'))) {
+        Fail "Hawk Hub is not installed in $InstallDir; run without -Update to install it"
+    }
 
     # -- 1. Tools ----------------------------------------------------------
     Step 'Checking build tools'
@@ -120,14 +131,16 @@ function Install-HawkHub {
     # -- 2. Source ---------------------------------------------------------
     Step 'Getting the source'
     $here = if ($PSScriptRoot) { $PSScriptRoot } else { '' }
-    if ($here -and (Test-Path (Join-Path $here 'hub\Cargo.toml'))) {
+    # Updates always use the installer's own clone, so a checkout you work in is never touched.
+    if (-not $Update -and $here -and (Test-Path (Join-Path $here 'hub\Cargo.toml'))) {
         $Src = $here
         Info "using this checkout: $Src"
     } else {
         $Src = Join-Path $env:LOCALAPPDATA 'hawk-hub\src'
         if (Test-Path (Join-Path $Src '.git')) {
             git -C $Src fetch --depth 1 origin $Branch
-            git -C $Src checkout -q -B $Branch FETCH_HEAD
+            if ($LASTEXITCODE -ne 0) { Fail 'could not download the source' }
+            git -C $Src checkout -q -f -B $Branch FETCH_HEAD
         } else {
             if (Test-Path $Src) { Remove-Item $Src -Recurse -Force }
             git clone --depth 1 --branch $Branch $RepoUrl $Src
@@ -135,7 +148,14 @@ function Install-HawkHub {
         if ($LASTEXITCODE -ne 0) { Fail 'could not download the source' }
         Info "source in $Src"
     }
-    Ok 'source ready'
+    $newVersion = (git -C $Src rev-parse --short HEAD).Trim()
+    $oldVersion = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { 'none' }
+    Ok "source ready ($newVersion)"
+
+    if ($Update -and -not $Force -and $newVersion -eq $oldVersion) {
+        Ok "already up to date ($newVersion)"
+        return
+    }
 
     # -- 3. Build ----------------------------------------------------------
     Step 'Building (the first build takes a few minutes)'
@@ -160,13 +180,15 @@ function Install-HawkHub {
     New-Shortcut $StartMenu $exe $ico
     if (-not $NoDesktopShortcut) { New-Shortcut $Desktop $exe $ico }
     if (-not $NoPath) { Set-UserPath $InstallDir $true }
-    Ok 'shortcuts added'
+    Set-Content -Path $versionFile -Value $newVersion
+    if ($Update) { Ok "updated $oldVersion -> $newVersion" } else { Ok 'shortcuts added' }
 
     Write-Host ''
     Write-Host 'Done. ' -ForegroundColor Green -NoNewline
     Write-Host 'Start Hawk Hub from the Start menu.'
     if (-not $NoPath) { Info 'Open a new terminal to use hawk-hm220 from the command line.' }
-    Info 'Remove everything later with: .\install.ps1 -Uninstall'
+    Info 'Update later with:  .\install.ps1 -Update'
+    Info 'Remove with:        .\install.ps1 -Uninstall'
 }
 
 Install-HawkHub

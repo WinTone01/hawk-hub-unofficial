@@ -127,9 +127,11 @@ def ascii_field(img, x0, y0, w, h, strength=0.11, seed=3):
 
 
 def logo(img, x, y, size):
-    rrect(img, (x, y, x + size, y + size), size * 0.28, fill=ACCENT)
-    ic = icon("mouse", size * 0.66, (255, 255, 255))
-    paste(img, ic, (x + size * 0.17, y + size * 0.17))
+    """Uygulama simgesi (packaging/hawk-hub.png), gölge payı dahil; görünen kare `size` kadar."""
+    im = Image.open(os.path.join(REPO, "packaging", "hawk-hub.png")).convert("RGBA")
+    full = size * 1024 / 840
+    im = im.resize((s(full), s(full)), Image.LANCZOS)
+    paste(img, im, (x - (full - size) / 2, y - (full - size) / 2 - full * 0.008))
 
 
 def chip(img, x, y, label, selected=False, size=14):
@@ -320,10 +322,55 @@ def stack():
 
 
 def app_icon():
-    img = Image.new("RGBA", (s(256), s(256)), (0, 0, 0, 0))
-    logo(img, 0, 0, 256)
-    img.resize((256, 256), Image.LANCZOS).save(os.path.join(REPO, "packaging", "hawk-hub.png"), optimize=True)
-    print("icon.png")
+    """Uygulama simgesi: koyu mor zeminde, tekerleği mor yanan HM220 (mouse3d'nin üstten çizimi)."""
+    N = 1024
+    m = 92  # kenar boşluğu (macOS simge ızgarası gibi)
+    size = N - 2 * m
+    bg = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+    # Zemin: üstte mor, altta neredeyse siyah dikey geçiş ve üstten radyal mor parıltı.
+    grad = Image.new("RGBA", (size, size))
+    gd = ImageDraw.Draw(grad)
+    top, bot = (46, 28, 96), (8, 7, 14)
+    for y in range(size):
+        t = (y / size) ** 0.8
+        gd.line([(0, y), (size, y)], fill=tuple(int(top[i] * (1 - t) + bot[i] * t) for i in range(3)) + (255,))
+    glow_l = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    ImageDraw.Draw(glow_l).ellipse([size * 0.18, size * 0.02, size * 0.82, size * 0.52], fill=(155, 92, 255, 120))
+    grad.alpha_composite(glow_l.filter(ImageFilter.GaussianBlur(size * 0.12)))
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, size - 1, size - 1], radius=int(size * 0.225), fill=255)
+    tile = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    tile.paste(grad, (0, 0), mask)
+    # İnce iç kenar ışığı
+    rim = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    ImageDraw.Draw(rim).rounded_rectangle([2, 2, size - 3, size - 3], radius=int(size * 0.225), outline=(190, 160, 255, 70), width=4)
+    tile.alpha_composite(rim)
+    # Gölge
+    sh = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).rounded_rectangle([m, m + 18, m + size, m + size + 18], radius=int(size * 0.225), fill=(0, 0, 0, 150))
+    bg.alpha_composite(sh.filter(ImageFilter.GaussianBlur(26)))
+    bg.alpha_composite(tile, (m, m))
+    # Fare: alfa sınırından mor kenar ışığı, sonra çizim.
+    mouse_im = Image.open(os.path.join(ART, "icon-top.png")).convert("RGBA")
+    bbox = mouse_im.split()[3].point(lambda a: 255 if a > 40 else 0).getbbox()
+    mouse_im = mouse_im.crop(bbox)
+    h = int(size * 0.74)
+    w = int(mouse_im.width * h / mouse_im.height)
+    mouse_im = mouse_im.resize((w, h), Image.LANCZOS)
+    mx, my = (N - w) // 2, m + (size - h) // 2 + 8
+    a = mouse_im.split()[3].point(lambda v: 255 if v > 60 else 0)
+    halo = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+    col = Image.new("RGBA", (w, h), (170, 120, 255, 255))
+    halo.paste(col, (mx, my), a)
+    bg.alpha_composite(halo.filter(ImageFilter.GaussianBlur(18)))
+    bg.alpha_composite(halo.filter(ImageFilter.GaussianBlur(5)))
+    bg.alpha_composite(mouse_im, (mx, my))
+    out = os.path.join(REPO, "packaging")
+    os.makedirs(out, exist_ok=True)
+    bg.save(os.path.join(out, "hawk-hub.png"), optimize=True)
+    bg.resize((256, 256), Image.LANCZOS).save(os.path.join(out, "hawk-hub-256.png"), optimize=True)
+    bg.save(os.path.join(out, "hawk-hub.ico"), sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    print("icon: packaging/hawk-hub.png, hawk-hub-256.png, hawk-hub.ico")
 
 
 

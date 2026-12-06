@@ -73,7 +73,7 @@ impl Hub {
             .flex_col()
             .gap(px(14.))
             .child(tabs)
-            .children(self.render_device_banner(&t))
+            .children(self.render_device_banner(&t, cx))
             .child(content);
 
         let left = self.render_device_mouse(window, cx);

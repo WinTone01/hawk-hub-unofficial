@@ -192,7 +192,7 @@ impl Hub {
             .flex()
             .flex_col()
             .gap(px(16.))
-            .children(self.render_device_banner(&t).map(|b| div().max_w(px(696.)).child(b)))
+            .children(self.render_device_banner(&t, cx).map(|b| div().max_w(px(696.)).child(b)))
             .child(
                 div()
                     .flex()

@@ -42,7 +42,7 @@ impl fmt::Display for Error {
             Error::NotFound => write!(f, "HM220 bulunamadı (USB kablo veya 2.4 GHz alıcı takılı mı?)"),
             Error::PermissionDenied(p) => write!(
                 f,
-                "{} açılamadı: izin yok. 99-hawk-hub.rules udev kuralını kurun.",
+                "{} açılamadı: erişim izni yok. 60-hawk-hub.rules udev kuralını kurun.",
                 p.display()
             ),
             Error::Unsupported => write!(f, "Cihaz erişimi bu platformda desteklenmiyor"),

@@ -138,6 +138,10 @@ pub struct Hub {
     pub editing_profile: Option<String>,
     pub running: Option<Vec<AppEntry>>,
     pub app_icons: HashMap<String, bool>,
+    /// Fare bulundu ama açılamadı (Linux'ta udev kuralı eksik ya da eski).
+    pub need_access: bool,
+    /// İzin düzeltiliyor (pkexec penceresi açık).
+    pub fixing_access: bool,
     // Geliştirici
     pub sys: sysinfo::System,
     pub usage: (f32, u64, u64),
@@ -223,6 +227,8 @@ impl Hub {
             editing_profile: None,
             running: None,
             app_icons: HashMap::new(),
+            need_access: false,
+            fixing_access: false,
             sys: sysinfo::System::new(),
             usage: (0., 0, 0),
         };
@@ -373,9 +379,17 @@ impl Hub {
                 match result {
                     Ok(s) => {
                         hub.settings = s;
+                        hub.need_access = false;
                         if let Some(m) = ok {
                             hub.toast(m, ToastKind::Ok, cx);
                         }
+                    }
+                    // İzin hatası araç çubuğunun altındaki uyarıda, düzeltme düğmesiyle gösterilir.
+                    Err(e) if e.contains("erişim izni yok") => {
+                        if !hub.need_access {
+                            hub.toast("Fareye erişim izni yok", ToastKind::Err, cx);
+                        }
+                        hub.need_access = true;
                     }
                     Err(e) => hub.toast(e, ToastKind::Err, cx),
                 }
@@ -659,7 +673,7 @@ impl Hub {
                     .flex()
                     .items_center()
                     .gap(px(10.))
-                    .max_w(px(420.))
+                    .max_w(px(380.))
                     .px(px(14.))
                     .py(px(10.))
                     .rounded(px(8.))
@@ -670,7 +684,7 @@ impl Hub {
                     .text_size(px(12.5))
                     .text_color(t.text)
                     .child(icon(ic, px(16.), c))
-                    .child(toast.text.clone())
+                    .child(div().flex_1().min_w_0().child(toast.text.clone()))
             }))
     }
 
@@ -733,7 +747,10 @@ impl Hub {
     }
 
     /// Cihaz sayfalarında fare bağlı değilse uyarı.
-    pub fn render_device_banner(&self, t: &Theme) -> Option<AnyElement> {
+    pub fn render_device_banner(&self, t: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        if self.need_access {
+            return Some(self.render_access_banner(t, cx));
+        }
         if self.connected() {
             return None;
         }
@@ -749,7 +766,7 @@ impl Hub {
                 "plug",
                 tile::ORANGE,
                 "HM220 bulunamadı",
-                "Fareyi kabloyla veya 2.4 GHz alıcısıyla takın. Linux'ta 99-hawk-hub.rules udev kuralı gerekir.",
+                "Fareyi kabloyla veya 2.4 GHz alıcısıyla takın.",
             )
         };
         Some(
@@ -771,6 +788,61 @@ impl Hub {
         )
     }
 
+    /// Fare görünüyor ama açılamıyor: Linux'ta udev kuralını kurup yeniden deneyen düğmeyle uyarı.
+    fn render_access_banner(&self, t: &Theme, cx: &Context<Self>) -> AnyElement {
+        let fix = self.handler(cx, |hub, (), _w, cx| hub.fix_access(cx));
+        let linux = cfg!(target_os = "linux");
+        ui::card(t)
+            .flex_row()
+            .items_center()
+            .gap(px(12.))
+            .p(px(14.))
+            .border_color(alpha(t.danger, 0.45))
+            .child(ui::tile("alert", tile::RED, 32.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(t.text).child("Fareye erişim izni yok"))
+                    .child(div().text_size(px(12.)).text_color(t.text_2).child(if linux {
+                        "HM220 bulundu ama açılamadı. Sistem, fareye erişim için bir udev kuralı istiyor; düğme kuralı kurar ve yeniden dener (yönetici parolası sorulur)."
+                    } else {
+                        "HM220 bulundu ama açılamadı. Fareyi kullanan başka bir program (resmi Hawk Hub gibi) varsa kapatıp yeniden deneyin."
+                    })),
+            )
+            .when(linux, |d| {
+                d.child(
+                    ui::button(t, "fix-access", Some(if self.fixing_access { "refresh" } else { "shield" }), if self.fixing_access { "Bekleniyor" } else { "İzni düzelt" }, BtnVariant::Primary)
+                        .when(!self.fixing_access, |b| b.on_click(move |_, w, cx| fix((), w, cx))),
+                )
+            })
+            .into_any_element()
+    }
+
+    /// udev kuralını pkexec ile kurar, cihazları yeniden tetikler ve ayarları yeniden okur.
+    pub fn fix_access(&mut self, cx: &mut Context<Self>) {
+        self.fixing_access = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = cx.background_executor().spawn(async move { install_udev_rule() }).await;
+            let _ = this.update(cx, |hub, cx| {
+                hub.fixing_access = false;
+                match result {
+                    Ok(()) => {
+                        hub.need_access = false;
+                        hub.write(Some("Erişim izni verildi, ayarlar fareden okundu".into()), cx, |s| s.sync_from_device());
+                    }
+                    Err(e) => hub.toast(e, ToastKind::Err, cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn render_background(&mut self, window: &mut Window, t: &Theme) -> AnyElement {
         let size = window.viewport_size();
         let w = (f32::from(size.width) - SIDEBAR_W).max(0.);
@@ -784,17 +856,55 @@ impl Hub {
 
 pub const SIDEBAR_W: f32 = 248.;
 
+/// Linux udev kuralı (uygulamaya gömülü; "İzni düzelt" düğmesi bunu kurar).
+pub const UDEV_RULE: &str = include_str!("../../60-hawk-hub.rules");
+
+/// Kuralı /etc/udev/rules.d altına pkexec ile kurar, eski 99- adlı kuralı siler ve hidraw cihazlarını yeniden tetikler.
+fn install_udev_rule() -> Result<(), String> {
+    if !cfg!(target_os = "linux") {
+        return Err("Bu düzeltme yalnızca Linux içindir".into());
+    }
+    let tmp = std::env::temp_dir().join(format!("hawk-hub-{}.rules", std::process::id()));
+    std::fs::write(&tmp, UDEV_RULE).map_err(|e| format!("Geçici dosya yazılamadı: {e}"))?;
+    let script = "install -m 644 \"$1\" /etc/udev/rules.d/60-hawk-hub.rules \
+        && rm -f /etc/udev/rules.d/99-hawk-hub.rules \
+        && udevadm control --reload \
+        && udevadm trigger --subsystem-match=hidraw --action=change \
+        && udevadm settle";
+    let status = std::process::Command::new("pkexec")
+        .args(["sh", "-c", script, "sh"])
+        .arg(&tmp)
+        .status();
+    let _ = std::fs::remove_file(&tmp);
+    match status {
+        Ok(s) if s.success() => {
+            // ACL'nin uygulanması için kısa bir bekleme.
+            std::thread::sleep(Duration::from_millis(600));
+            Ok(())
+        }
+        Ok(s) if s.code() == Some(126) || s.code() == Some(127) => Err("Yetki verilmedi; kural kurulmadı".into()),
+        Ok(_) => Err("udev kuralı kurulamadı".into()),
+        Err(_) => Err("pkexec bulunamadı. Kuralı elle kurun: sudo cp 60-hawk-hub.rules /etc/udev/rules.d/".into()),
+    }
+}
+
 /// Uygulama simgesi: mor zeminde fare.
-pub fn logo(t: &Theme, size: f32) -> Div {
+/// Uygulama simgesi (packaging/hawk-hub-256.png). Simgenin kendi kenar boşluğu kırpılarak çizilir.
+pub fn logo(_t: &Theme, size: f32) -> Div {
+    // Simge 1024'lük tuvalde 92 px boşlukla çizildi; görünür kare boyuta otursun diye büyütülüp kırpılır.
+    let full = size * 1024. / 840.;
     div()
         .size(px(size))
         .flex_none()
-        .rounded(px(size * 0.28))
-        .bg(t.accent)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(icon("mouse", px(size * 0.68), t.on_accent))
+        .overflow_hidden()
+        .rounded(px(size * 0.225))
+        .child(
+            gpui_kit::img("logo.png")
+                .absolute()
+                .size(px(full))
+                .left(px(-(full - size) / 2.))
+                .top(px(-(full - size) / 2. - full * 0.008)),
+        )
 }
 
 pub fn free_slot(s: &Settings) -> u8 {

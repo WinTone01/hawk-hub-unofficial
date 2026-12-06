@@ -124,7 +124,7 @@ irm https://raw.githubusercontent.com/WinTone01/hawk-hub-unofficial/main/install
 ```
 
 <sub>Installs to <code>%LOCALAPPDATA%\Programs\HawkHub</code>. Missing tools come from <code>winget</code>.
-Remove with <code>.\install.ps1 -Uninstall</code>.</sub>
+Update with <code>.\install.ps1 -Update</code>, remove with <code>.\install.ps1 -Uninstall</code>.</sub>
     </td>
     <td width="50%" valign="top">
       <b>Linux</b> &nbsp;<sub>bash</sub>
@@ -134,7 +134,7 @@ curl -fsSL https://raw.githubusercontent.com/WinTone01/hawk-hub-unofficial/main/
 ```
 
 <sub>Installs to <code>~/.local</code> and asks for <code>sudo</code> for packages and the udev rule.
-Remove with <code>./install.sh --uninstall</code>.</sub>
+Update with <code>./install.sh --update</code> (or pipe it with <code>bash -s -- --update</code>), remove with <code>./install.sh --uninstall</code>.</sub>
     </td>
   </tr>
 </table>
@@ -145,6 +145,8 @@ Remove with <code>./install.sh --uninstall</code>.</sub>
 
 | Linux `install.sh` | Windows `install.ps1` | |
 |---|---|---|
+| `--update` | `-Update` | Update an existing install; skips the build if already on the latest version |
+| `--force` | `-Force` | With update: rebuild anyway |
 | `--prefix DIR` | `-InstallDir DIR` | Install somewhere else |
 | `--branch NAME` | `-Branch NAME` | Build another branch |
 | `--no-deps` | | Skip the build packages |
@@ -162,11 +164,12 @@ cargo build --release -p hawk-hub           # target/release/hawk-hub(.exe)
 cargo run --release -p hawk-hub -- --demo   # try the app without a mouse
 ```
 
-On Linux, the app opens the mouse through `/dev/hidraw*`; the udev rule lets it do that without `sudo`:
+On Linux, the app opens the mouse through `/dev/hidraw*`; the udev rule lets it do that without `sudo`
+(if the app says it has no access, its **İzni düzelt** (fix access) button installs the rule for you):
 
 ```sh
-sudo cp 99-hawk-hub.rules /etc/udev/rules.d/
-sudo udevadm control --reload && sudo udevadm trigger
+sudo cp 60-hawk-hub.rules /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw --action=change
 ```
 
 App options:

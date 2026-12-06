@@ -23,6 +23,11 @@ fn main() {
         save(&format!("{out}/back-{name}.png"), 900, 700, &f.compose(led, 1.0, None));
         let f = render(&m, View::HERO, Style { shadow: 0.7, exposure: 1.05 }, 900, 600, 3);
         save(&format!("{out}/off-{name}.png"), 900, 600, &f.compose(led, 0.0, None));
+        if v == Variant::Black {
+            // Uygulama simgesi için üstten, ışığı parlak kare.
+            let f = render(&m, View { yaw: 180., pitch: 58., fov: 20., zoom: 1.0 }, Style { shadow: 0.0, exposure: 1.1 }, 1024, 1024, 2);
+            save(&format!("{out}/icon-top.png"), 1024, 1024, &f.compose([0x9b, 0x5c, 0xff], 1.6, None));
+        }
         println!("{name}");
     }
 }
